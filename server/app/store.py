@@ -347,6 +347,12 @@ class MarketStore:
             ),
             "ts": ts,
         }
+        # Futuros: libro completo (5 niveles) para ver si alcanza la cantidad a operar.
+        if role == "future":
+            summary["book"] = {
+                "bids": [[b.get("price"), b.get("size")] for b in bids if isinstance(b, dict)],
+                "asks": [[o.get("price"), o.get("size")] for o in offers if isinstance(o, dict)],
+            }
         ref = _ref_price(summary)
         summary["ref"] = ref
         summary["changeAbs"] = (

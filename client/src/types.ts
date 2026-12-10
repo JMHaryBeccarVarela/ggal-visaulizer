@@ -65,6 +65,8 @@ export interface FutureQuote extends LocalQuote {
   bidDiff?: number | null;
   lastDiff?: number | null;
   askDiff?: number | null;
+  /** Libro de puntas (hasta 5 niveles): [precio, cantidad]. */
+  book?: { bids: [number, number][]; asks: [number, number][] };
 }
 
 /** Cotización externa (Finnhub): ADR. */

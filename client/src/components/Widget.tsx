@@ -99,9 +99,20 @@ function ArbPanel() {
   const arb = computeArb(snapshot);
   if (!arb) return <div className="empty">esperando datos…</div>;
   const rows = [arb.index, ...arb.legs];
-  const side = (name: string, hint: string, s: { edge: number | null; pnl: number | null }, hit: boolean) => (
+  // Color según el libro: alcanza la 1ª punta / hacen falta más niveles / no alcanza.
+  const depthCls = (d: "top" | "levels" | "short") =>
+    d === "top" ? "" : d === "levels" ? "warn" : "bad";
+  const side = (
+    name: string,
+    hint: string,
+    s: { edge: number | null; pnl: number | null; full: boolean },
+    hit: boolean,
+  ) => (
     <tr>
-      <td className="l" title={hint}>{name}</td>
+      <td className="l" colSpan={2} title={hint}>
+        {name}
+        {!s.full && <span className="leg"> sin libro</span>}
+      </td>
       <td className={`b ${hit ? "good" : s.edge != null && s.edge < 0 ? "bad" : ""}`}>
         {fmtSignedPct(s.edge)}
       </td>
@@ -111,6 +122,7 @@ function ArbPanel() {
     </tr>
   );
   return (
+    <>
     <table>
       <thead>
         <tr>
@@ -119,6 +131,7 @@ function ArbPanel() {
             {arb.days != null ? ` · ${arb.days}d` : ""}
           </th>
           <th>Ctts</th>
+          <th title="Contratos en el libro (5 niveles): bid / ask">Libro</th>
           <th>TNA bid</th>
           <th>TNA ask</th>
         </tr>
@@ -128,20 +141,27 @@ function ArbPanel() {
           <tr key={r.id}>
             <td className="l">{r.id}</td>
             <td className="c">{r.ctts}</td>
-            <td>{fmtPct(r.tnaBid)}</td>
-            <td>{fmtPct(r.tnaAsk)}</td>
+            <td className="c">
+              {r.bid.avail}/{r.ask.avail}
+            </td>
+            <td className={depthCls(r.bid.depth)} title={`Vender ${r.ctts}: llena ${r.bid.filled}`}>
+              {fmtPct(r.tnaBid)}
+            </td>
+            <td className={depthCls(r.ask.depth)} title={`Comprar ${r.ctts}: llena ${r.ask.filled}`}>
+              {fmtPct(r.tnaAsk)}
+            </td>
           </tr>
         ))}
         <tr>
           <td className="l">Canasta</td>
-          <td className="c" title="Nocional canasta / índice − 1">
-            {fmtSignedPct(arb.notionalDiff)}
+          <td className="c" colSpan={2} title="Nocional canasta / índice − 1">
+            noc. {fmtSignedPct(arb.notionalDiff)}
           </td>
           <td className="b">{fmtPct(arb.basket.tnaBid)}</td>
           <td className="b">{fmtPct(arb.basket.tnaAsk)}</td>
         </tr>
         <tr>
-          <th>Arbitraje</th>
+          <th colSpan={2}>Arbitraje</th>
           <th>Dif.</th>
           <th colSpan={2} title={`Resultado al vencimiento con ${ARB_INDEX_CTTS} RFX20 y la canasta`}>$ al vto.</th>
         </tr>
@@ -149,6 +169,11 @@ function ArbPanel() {
         {side("Compra RFX20", "Compra RFX20 (ask) / vende canasta (bid)", arb.buyIndex, arb.signal === "buyIndex")}
       </tbody>
     </table>
+    <div className="leg">
+      TNA al precio promedio para llenar los contratos. <span className="warn">&nbsp;amarillo&nbsp;</span> hacen
+      falta más niveles · <span className="bad">&nbsp;rojo&nbsp;</span> no alcanza el libro
+    </div>
+    </>
   );
 }
 
