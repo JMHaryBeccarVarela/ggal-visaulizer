@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { selectAsset, useMarket } from "../store/market";
 import { spreadClass, signalText } from "../lib/rates";
 import { sessionPoints, type ChartPoint } from "../lib/bars";
+import { ARB_ID, ARB_INDEX_CTTS, computeArb } from "../lib/arb";
 import {
   fmtSpot,
   fmtUsd,
@@ -60,7 +61,9 @@ function Tabs() {
   const selected = useMarket((s) => s.selected);
   const setSelected = useMarket((s) => s.setSelected);
   if (!snapshot) return null;
-  const current = snapshot.assets[selected] ? selected : snapshot.order[0];
+  const current =
+    selected === ARB_ID || snapshot.assets[selected] ? selected : snapshot.order[0];
+  const arbSig = computeArb(snapshot)?.signal;
   return (
     <div className="tabs">
       {snapshot.order.map((id) => {
@@ -77,7 +80,75 @@ function Tabs() {
           </button>
         );
       })}
+      <button
+        onClick={() => setSelected(ARB_ID)}
+        className={`tab ${current === ARB_ID ? "sel" : ""} ${
+          arbSig === "sellIndex" ? "sig-sell" : arbSig === "buyIndex" ? "sig-buy" : ""
+        }`}
+        title="RFX20 vs canasta de futuros"
+      >
+        ARB
+      </button>
     </div>
+  );
+}
+
+/** Arbitraje de tasas: futuro RFX20 contra la canasta de futuros que lo replica. */
+function ArbPanel() {
+  const snapshot = useMarket((s) => s.snapshot);
+  const arb = computeArb(snapshot);
+  if (!arb) return <div className="empty">esperando datos…</div>;
+  const rows = [arb.index, ...arb.legs];
+  const side = (name: string, hint: string, s: { edge: number | null; pnl: number | null }, hit: boolean) => (
+    <tr>
+      <td className="l" title={hint}>{name}</td>
+      <td className={`b ${hit ? "good" : s.edge != null && s.edge < 0 ? "bad" : ""}`}>
+        {fmtSignedPct(s.edge)}
+      </td>
+      <td colSpan={2} className={hit ? "good" : ""}>
+        {s.pnl != null ? `$ ${fmtPrice(s.pnl, 0)}` : "—"}
+      </td>
+    </tr>
+  );
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>
+            {arb.label}
+            {arb.days != null ? ` · ${arb.days}d` : ""}
+          </th>
+          <th>Ctts</th>
+          <th>TNA bid</th>
+          <th>TNA ask</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.id}>
+            <td className="l">{r.id}</td>
+            <td className="c">{r.ctts}</td>
+            <td>{fmtPct(r.tnaBid)}</td>
+            <td>{fmtPct(r.tnaAsk)}</td>
+          </tr>
+        ))}
+        <tr>
+          <td className="l">Canasta</td>
+          <td className="c" title="Nocional canasta / índice − 1">
+            {fmtSignedPct(arb.notionalDiff)}
+          </td>
+          <td className="b">{fmtPct(arb.basket.tnaBid)}</td>
+          <td className="b">{fmtPct(arb.basket.tnaAsk)}</td>
+        </tr>
+        <tr>
+          <th>Arbitraje</th>
+          <th>Dif.</th>
+          <th colSpan={2} title={`Resultado al vencimiento con ${ARB_INDEX_CTTS} RFX20 y la canasta`}>$ al vto.</th>
+        </tr>
+        {side("Vende RFX20", "Vende RFX20 (bid) / compra canasta (ask)", arb.sellIndex, arb.signal === "sellIndex")}
+        {side("Compra RFX20", "Compra RFX20 (ask) / vende canasta (bid)", arb.buyIndex, arb.signal === "buyIndex")}
+      </tbody>
+    </table>
   );
 }
 
@@ -92,6 +163,7 @@ export function Widget() {
   const allBars = useMarket((s) => s.bars);
 
   const feedActive = useMarket((s) => s.status?.feedActive ?? true);
+  const isArb = useMarket((s) => s.selected === ARB_ID);
   const live = feedEnabled && feedActive && wsConnected;
   const isRate = asset?.kind === "rate";
   const ext = asset?.ext ?? null;
@@ -109,7 +181,7 @@ export function Widget() {
   const rootRef = useRef<HTMLDivElement>(null);
   const flashTimer = useRef<number | null>(null);
   useEffect(() => {
-    if (spotRef == null || !isFinite(spotRef)) return;
+    if (isArb || spotRef == null || !isFinite(spotRef)) return;
     const p = prev.current.id === assetId ? prev.current.v : null;
     if (p != null && spotRef !== p) {
       // ownerDocument.body = el body de la ventana flotante (no el de la página).
@@ -132,7 +204,7 @@ export function Widget() {
       }
     }
     prev.current = { id: assetId, v: spotRef };
-  }, [spotRef, assetId]);
+  }, [spotRef, assetId, isArb]);
 
   // Vencimiento más cercano: tasas de bid/último/ask, precios, spread y volumen.
   const nearest = futures[0] ?? null;
@@ -145,6 +217,15 @@ export function Widget() {
   const spotText = asset ? fmtSpot(spotRef, asset.currency, isRate) : "—";
   // La referencia en dólares va en su propia fila, salvo que ya sea el spot.
   const showExtRow = ext != null && asset?.kind !== "ext";
+
+  if (isArb) {
+    return (
+      <div className="w" ref={rootRef}>
+        <Tabs />
+        <ArbPanel />
+      </div>
+    );
+  }
 
   return (
     <div className="w" ref={rootRef}>
