@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import { selectAsset, useMarket } from "../store/market";
 import { spreadClass, signalText } from "../lib/rates";
-import { sessionPoints, type ChartPoint } from "../lib/bars";
 import { ARB_ID, ARB_INDEX_CTTS, computeArb } from "../lib/arb";
 import {
   fmtSpot,
@@ -12,45 +11,6 @@ import {
   fmtNum,
   fmtInt,
 } from "../lib/format";
-
-// Sparkline (SVG) de la rueda intradía del ADR / referencia.
-function Spark({ points, down }: { points: ChartPoint[]; down: boolean }) {
-  if (points.length < 2) return null;
-  const W = 300;
-  const H = 46;
-  const SESSION_MS = 23_400_000; // rueda de 6.5 h
-  const prices = points.map((p) => p.price);
-  const min = Math.min(...prices);
-  const max = Math.max(...prices);
-  const range = max - min || 1;
-  const firstTs = points[0]?.ts ?? 0;
-  const lastTs = points[points.length - 1]?.ts ?? firstTs;
-  const span = Math.max(firstTs + SESSION_MS, lastTs) - firstTs || 1;
-  const x = (ts: number) => ((ts - firstTs) / span) * W;
-  const y = (v: number) => H - 2 - ((v - min) / range) * (H - 4);
-  const line = points.map((p) => `${x(p.ts).toFixed(1)},${y(p.price).toFixed(1)}`).join(" ");
-  const color = down ? "#c00000" : "#00803a";
-  return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      style={{ width: "100%", height: 46, display: "block" }}
-    >
-      <polygon
-        points={`0,${H} ${line} ${x(lastTs).toFixed(1)},${H}`}
-        fill={color}
-        fillOpacity="0.12"
-      />
-      <polyline
-        points={line}
-        fill="none"
-        stroke={color}
-        strokeWidth="1.5"
-        vectorEffect="non-scaling-stroke"
-      />
-    </svg>
-  );
-}
 
 const chgClass = (v: number | null | undefined) =>
   v == null || v === 0 ? "" : v > 0 ? "good" : "bad";
@@ -98,81 +58,67 @@ function ArbPanel() {
   const snapshot = useMarket((s) => s.snapshot);
   const arb = computeArb(snapshot);
   if (!arb) return <div className="empty">esperando datos…</div>;
-  const rows = [arb.index, ...arb.legs];
-  // Color según el libro: alcanza la 1ª punta / hacen falta más niveles / no alcanza.
-  const depthCls = (d: "top" | "levels" | "short") =>
-    d === "top" ? "" : d === "levels" ? "warn" : "bad";
-  const side = (
+  const legs = arb.legs.map((l) => `${l.ctts} ${l.id}`).join(" · ");
+  // Rojo si el libro (5 niveles) no alcanza para llenar todos los contratos.
+  const short = (sideOk: boolean) => (sideOk ? "" : "bad");
+  const idxBidOk = arb.index.bid.depth !== "short";
+  const idxAskOk = arb.index.ask.depth !== "short";
+  const basBidOk = arb.legs.every((l) => l.bid.depth !== "short");
+  const basAskOk = arb.legs.every((l) => l.ask.depth !== "short");
+  const line = (
     name: string,
-    hint: string,
     s: { edge: number | null; pnl: number | null; full: boolean },
     hit: boolean,
   ) => (
     <tr>
-      <td className="l" colSpan={2} title={hint}>
-        {name}
-        {!s.full && <span className="leg"> sin libro</span>}
-      </td>
-      <td className={`b ${hit ? "good" : s.edge != null && s.edge < 0 ? "bad" : ""}`}>
-        {fmtSignedPct(s.edge)}
-      </td>
-      <td colSpan={2} className={hit ? "good" : ""}>
-        {s.pnl != null ? `$ ${fmtPrice(s.pnl, 0)}` : "—"}
-      </td>
+      <td className="l">{name}</td>
+      <td className={`b ${hit ? "good" : !s.full ? "bad" : ""}`}>{fmtSignedPct(s.edge)}</td>
+      <td className={hit ? "good" : ""}>{s.pnl != null ? `$ ${fmtPrice(s.pnl, 0)}` : "—"}</td>
     </tr>
   );
   return (
     <>
-    <table>
-      <thead>
-        <tr>
-          <th>
-            {arb.label}
-            {arb.days != null ? ` · ${arb.days}d` : ""}
-          </th>
-          <th>Ctts</th>
-          <th title="Contratos en el libro (5 niveles): bid / ask">Libro</th>
-          <th>TNA bid</th>
-          <th>TNA ask</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <td className="l">{r.id}</td>
-            <td className="c">{r.ctts}</td>
-            <td className="c">
-              {r.bid.avail}/{r.ask.avail}
-            </td>
-            <td className={depthCls(r.bid.depth)} title={`Vender ${r.ctts}: llena ${r.bid.filled}`}>
-              {fmtPct(r.tnaBid)}
-            </td>
-            <td className={depthCls(r.ask.depth)} title={`Comprar ${r.ctts}: llena ${r.ask.filled}`}>
-              {fmtPct(r.tnaAsk)}
-            </td>
+      <table>
+        <thead>
+          <tr>
+            <th>
+              {arb.label}
+              {arb.days != null ? ` · ${arb.days}d` : ""}
+            </th>
+            <th>TNA bid</th>
+            <th>TNA offer</th>
           </tr>
-        ))}
-        <tr>
-          <td className="l">Canasta</td>
-          <td className="c" colSpan={2} title="Nocional canasta / índice − 1">
-            noc. {fmtSignedPct(arb.notionalDiff)}
-          </td>
-          <td className="b">{fmtPct(arb.basket.tnaBid)}</td>
-          <td className="b">{fmtPct(arb.basket.tnaAsk)}</td>
-        </tr>
-        <tr>
-          <th colSpan={2}>Arbitraje</th>
-          <th>Dif.</th>
-          <th colSpan={2} title={`Resultado al vencimiento con ${ARB_INDEX_CTTS} RFX20 y la canasta`}>$ al vto.</th>
-        </tr>
-        {side("Vende RFX20", "Vende RFX20 (bid) / compra canasta (ask)", arb.sellIndex, arb.signal === "sellIndex")}
-        {side("Compra RFX20", "Compra RFX20 (ask) / vende canasta (bid)", arb.buyIndex, arb.signal === "buyIndex")}
-      </tbody>
-    </table>
-    <div className="leg">
-      TNA al precio promedio para llenar los contratos. <span className="warn">&nbsp;amarillo&nbsp;</span> hacen
-      falta más niveles · <span className="bad">&nbsp;rojo&nbsp;</span> no alcanza el libro
-    </div>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="l">RFX20 ({ARB_INDEX_CTTS})</td>
+            <td className={`b ${short(idxBidOk)}`}>{fmtPct(arb.index.tnaBid)}</td>
+            <td className={`b ${short(idxAskOk)}`}>{fmtPct(arb.index.tnaAsk)}</td>
+          </tr>
+          <tr>
+            <td className="l">Canasta</td>
+            <td className={`b ${short(basBidOk)}`}>{fmtPct(arb.basket.tnaBid)}</td>
+            <td className={`b ${short(basAskOk)}`}>{fmtPct(arb.basket.tnaAsk)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <table>
+        <thead>
+          <tr>
+            <th>Arbitraje</th>
+            <th>Dif. TNA</th>
+            <th>$ al vto.</th>
+          </tr>
+        </thead>
+        <tbody>
+          {line("Vende RFX20 · compra canasta", arb.sellIndex, arb.signal === "sellIndex")}
+          {line("Compra RFX20 · vende canasta", arb.buyIndex, arb.signal === "buyIndex")}
+        </tbody>
+      </table>
+      <div className="leg">
+        Canasta: {legs} (nocional {fmtSignedPct(arb.notionalDiff)}). TNA promedio ponderada por
+        nocional, al precio que llena todos los contratos; en rojo si el libro no alcanza.
+      </div>
     </>
   );
 }
@@ -185,7 +131,6 @@ export function Widget() {
   const fx = useMarket((s) => s.snapshot?.fx ?? null);
   const feedEnabled = useMarket((s) => s.status?.feedEnabled ?? false);
   const wsConnected = useMarket((s) => s.wsConnected);
-  const allBars = useMarket((s) => s.bars);
 
   const feedActive = useMarket((s) => s.status?.feedActive ?? true);
   const isArb = useMarket((s) => s.selected === ARB_ID);
@@ -194,9 +139,6 @@ export function Widget() {
   const ext = asset?.ext ?? null;
   const spotRef = asset?.spot.ref ?? null;
   const futures = asset?.futures ?? [];
-  const bars = asset?.chart ? allBars[asset.chart] ?? [] : [];
-  // El gráfico usa el precio crudo de la referencia (sin el factor de escala).
-  const chartLast = ext?.last != null ? ext.last / (asset?.extScale || 1) : null;
 
   // Al moverse el spot del activo, todo el widget se tiñe: verde si sube /
   // rojo si baja, con el tono según el tamaño del movimiento (>0,30% fuerte,
@@ -316,12 +258,6 @@ export function Widget() {
           </tr>
         </tbody>
       </table>
-
-      {bars.length > 1 && (
-        <div className="spark">
-          <Spark points={sessionPoints(bars, chartLast)} down={(ext?.changePct ?? 0) < 0} />
-        </div>
-      )}
 
       {nearest && (
         <table>

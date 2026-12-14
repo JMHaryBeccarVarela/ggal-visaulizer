@@ -2,13 +2,13 @@
 
 Landing en tiempo real para **Grupo Financiero Galicia (GGAL)**:
 
-- **ADR GGAL** (NYSE/NASDAQ, USD) — vía **Alpaca Market Data** (feed IEX, gratis).
+- **ADR GGAL** (NYSE/NASDAQ, USD) — vía **Finnhub** (quote en tiempo real).
 - **Acción GGAL** (BYMA, ARS) — plazos **CI** y **24hs**, vía **Primary API / pyRofex**.
 - **Futuros GGAL** (Matba Rofex, ARS) — los **dos vencimientos** más cercanos.
 - **TNA y TEA implícitas** de cada futuro contra la acción GGAL (24hs).
 - **Dólar implícito (CCL)** derivado del ADR vs BYMA.
 - **Botón de encendido/apagado** de la traída de datos en tiempo real: el feed
-  arranca apagado y conectás/cortás Primary + Alpaca desde la UI.
+  arranca apagado y conectás/cortás Primary + Finnhub desde la UI.
 
 > **Solo market data / terminal informativa.** No envía órdenes, no es un
 > broker, no es DMA.
@@ -20,13 +20,13 @@ Landing en tiempo real para **Grupo Financiero Galicia (GGAL)**:
 │  Primary API  │ ─────────► │                  │ ─────► │              │
 │ (BYMA + Rofex)│ market data │  Python+FastAPI  │        │  React (Vite)│
 ├───────────────┤            │   bridge + cache │ fanout │   Tailwind   │
-│  Alpaca Data  │ ─────────► │  + TNA/TEA + CCL │ ─────► │              │
+│    Finnhub    │ ─────────► │  + TNA/TEA + CCL │ ─────► │              │
 │   (ADR GGAL)  │  websocket  │                  │        │              │
 └───────────────┘            └──────────────────┘        └──────────────┘
 ```
 
 - **server/** — Python + FastAPI. `pyRofex` para BYMA/Rofex y un cliente
-  WebSocket propio para Alpaca. Descubre los instrumentos de GGAL, mantiene el
+  WebSocket propio para Finnhub. Descubre los instrumentos de GGAL, mantiene el
   estado en memoria, calcula TNA/TEA/CCL y reparte un snapshot por WebSocket.
 - **client/** — Vite + React + TS + Tailwind. Tarjetas de ADR, acción y futuros
   con la tasa implícita, actualizadas en vivo.
@@ -36,7 +36,7 @@ Landing en tiempo real para **Grupo Financiero Galicia (GGAL)**:
 - **Node 20+**
 - **Python 3.11+**
 - Credenciales de **Primary API** (tu broker, p.ej. Veta) — obligatorio.
-- Cuenta gratuita de **Alpaca** (API key + secret) — opcional, para el ADR.
+- Cuenta gratuita de **Finnhub** (API key) — opcional, para los ADRs.
 
 ## Setup
 
@@ -72,10 +72,8 @@ PRIMARY_ACCOUNT=...            # cuenta visible en tu broker
 PRIMARY_REST_URL=https://api.veta.xoms.com.ar/
 PRIMARY_WS_URL=wss://api.veta.xoms.com.ar/
 
-# Alpaca (ADR GGAL) — OPCIONAL (sin esto, el ADR no se muestra)
-ALPACA_KEY=...
-ALPACA_SECRET=...
-ALPACA_FEED=iex               # free = iex; sip es pago
+# Finnhub (ADRs) — OPCIONAL (sin esto, los ADRs no se muestran)
+FINNHUB_KEY=...
 
 # Ajustes GGAL
 GGAL_SPOT_SETTLEMENT=24hs      # plazo usado como spot para la tasa (24hs | CI)

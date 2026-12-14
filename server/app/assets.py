@@ -30,7 +30,6 @@ class Asset:
     ext_label: str | None = None
     ext_scale: float = 1.0       # factor para llevar el precio externo al del futuro
     ratio: float = 1.0           # acciones locales por ADR
-    chart: str | None = None     # símbolo en Alpaca para el gráfico intradía
     carry: bool = True           # teórico por caución en pesos + cartel
     # Índice calculado: (ticker BYMA, cantidad) de la cartera; valor = Σ cantidad × precio 24hs.
     basket: tuple[tuple[str, float], ...] = ()
@@ -51,15 +50,15 @@ ASSETS: list[Asset] = [
     Asset(
         id="GGAL", label="GGAL", kind="adr", fut_root=config.equity_ticker,
         equity=config.equity_ticker, ext=config.adr_symbol, ext_label="ADR GGAL",
-        ratio=config.adr_ratio, chart=config.adr_symbol,
+        ratio=config.adr_ratio,
     ),
     Asset(
         id="PAMP", label="PAMP", kind="adr", fut_root="PAMP",
-        equity="PAMP", ext="PAM", ext_label="ADR PAM", ratio=25, chart="PAM",
+        equity="PAMP", ext="PAM", ext_label="ADR PAM", ratio=25,
     ),
     Asset(
         id="YPFD", label="YPFD", kind="adr", fut_root="YPFD",
-        equity="YPFD", ext="YPF", ext_label="ADR YPF", ratio=10, chart="YPF",
+        equity="YPFD", ext="YPF", ext_label="ADR YPF", ratio=10,
     ),
     Asset(id="TXAR", label="TXAR", kind="equity", fut_root="TXAR", equity="TXAR"),
     # Primary solo publica el cierre de I.RFX20, así que el índice se calcula en
@@ -75,6 +74,5 @@ ASSETS: list[Asset] = [
 
 ASSETS_BY_ID: dict[str, Asset] = {a.id: a for a in ASSETS}
 
-# Símbolos externos (Finnhub) y de gráfico (Alpaca), sin repetir.
+# Símbolos externos (Finnhub), sin repetir.
 EXT_SYMBOLS: list[str] = list(dict.fromkeys(a.ext for a in ASSETS if a.ext))
-CHART_SYMBOLS: set[str] = {a.chart for a in ASSETS if a.chart}

@@ -3,7 +3,6 @@ Cliente de Finnhub para los ADRs y las referencias externas (assets.py).
 
 Finnhub (free) da el quote consolidado — precio, cierre previo, OHLC = igual a
 TradingView/CNBC — con precio en tiempo real por un WebSocket de trades.
-Las velas intradía son premium, así que el gráfico sigue usando Alpaca.
 
 Corre en threads propios (websocket-client). Si falta la key, queda deshabilitado.
 """

@@ -1,4 +1,4 @@
-# Render Blueprint — API (FastAPI + pyRofex + Finnhub + Alpaca)
+# Render Blueprint — API (FastAPI + pyRofex + Finnhub)
 # Deploy: New + → Blueprint → conectá este repo. Render lee este archivo.
 # Las variables marcadas sync:false se cargan a mano en el panel (Secrets).
 services:
@@ -24,13 +24,6 @@ services:
       # --- Finnhub (ADRs en tiempo real) ---
       - key: FINNHUB_KEY
         sync: false
-      # --- Alpaca (solo el gráfico intradía) ---
-      - key: ALPACA_KEY
-        sync: false
-      - key: ALPACA_SECRET
-        sync: false
-      - key: ALPACA_FEED
-        value: iex
       # --- Ajustes GGAL ---
       - key: GGAL_SPOT_SETTLEMENT
         value: "24hs"

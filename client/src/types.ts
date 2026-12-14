@@ -108,7 +108,6 @@ export interface AssetSnapshot {
   ext: ExtQuote | null;
   extLabel: string | null;
   extScale: number;
-  chart: string | null; // símbolo del gráfico intradía
   basketDate: string | null; // índice calculado: fecha de la cartera usada
   ratio: number; // acciones locales por ADR
   spot: SpotBlock;

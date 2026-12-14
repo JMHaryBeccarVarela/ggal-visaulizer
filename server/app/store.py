@@ -581,7 +581,6 @@ class MarketStore:
             "ext": ext,
             "extLabel": a.ext_label,
             "extScale": a.ext_scale,
-            "chart": a.chart,
             "basketDate": a.basket_date,
             "ratio": a.ratio,
             "spot": {

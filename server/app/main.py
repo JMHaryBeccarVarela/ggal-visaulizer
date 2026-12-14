@@ -1,14 +1,14 @@
 """
-Server FastAPI: bridge entre Primary (pyRofex) + Alpaca y el cliente React.
+Server FastAPI: bridge entre Primary (pyRofex) + Finnhub y el cliente React.
 
   REST:  GET  /api/health
          GET  /api/snapshot      (snapshot computado: ADR, spot, futuros, TNA/TEA, CCL)
          GET  /api/instruments   (debug: instrumentos GGAL descubiertos)
          POST /api/feed/start     (enciende la traída de datos en tiempo real)
-         POST /api/feed/stop      (la apaga: corta los websockets de Primary y Alpaca)
+         POST /api/feed/stop      (la apaga: corta los websockets de Primary y Finnhub)
   WS:    /ws                      (broadcast de snapshot computado + status)
 
-El feed arranca APAGADO: no se conecta a Primary/Alpaca hasta que la UI lo
+El feed arranca APAGADO: no se conecta a Primary/Finnhub hasta que la UI lo
 enciende (botón). Así no se mantiene la sesión del broker abierta de gusto.
 
 Solo market data. No envía órdenes.
@@ -25,8 +25,6 @@ import zlib
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from .alpaca import alpaca
-from .assets import CHART_SYMBOLS
 from .finnhub import finnhub
 from .config import config
 from .market_hours import market_status, session_open, us_market_status
@@ -191,14 +189,6 @@ async def health():
 @app.get("/api/instruments")
 async def instruments():
     return store.instruments_debug()
-
-
-@app.get("/api/adr/bars")
-async def adr_bars(symbol: str | None = None):
-    """Barras intradía del ADR / referencia de un activo (solo símbolos conocidos)."""
-    if symbol is not None and symbol not in CHART_SYMBOLS:
-        return {"bars": [], "symbol": symbol}
-    return await asyncio.to_thread(alpaca.fetch_bars, symbol)
 
 
 @app.get("/api/snapshot")

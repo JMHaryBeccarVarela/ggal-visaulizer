@@ -1,11 +1,11 @@
 """Configuración del server, cargada desde server/.env.
 
 Dos fuentes de datos:
-  - Primary API (pyRofex) → acción GGAL en BYMA (MERV) + futuros GGAL (ROFX).
-  - Alpaca Market Data    → ADR de GGAL en NYSE/NASDAQ (feed IEX, gratis).
+  - Primary API (pyRofex) → acciones en BYMA (MERV) + futuros (ROFX).
+  - Finnhub               → ADRs en NYSE/NASDAQ.
 
-Primary es obligatorio. Alpaca es opcional: si faltan las keys, el server
-levanta igual y el ADR aparece como "no configurado".
+Primary es obligatorio. Finnhub es opcional: sin la key, el server levanta
+igual y los ADRs aparecen vacíos.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _require(name: str) -> str:
 
 def _env(name: str, default: str) -> str:
     """Devuelve el default si la variable no está o está vacía (p.ej.
-    `ALPACA_FEED=` sin valor), para que un .env a medio llenar no rompa."""
+    `CAUCION_DAYS=` sin valor), para que un .env a medio llenar no rompa."""
     val = os.environ.get(name)
     return val if val else default
 
@@ -59,12 +59,7 @@ class Config:
     bond_settlement: str      # plazo de los bonos: "24hs" | "CI"
 
     # ---- ADR GGAL en NYSE/NASDAQ ----
-    # Finnhub da el quote consolidado (precio/%); Alpaca queda solo para el
-    # gráfico intradía (las velas de Finnhub free son premium).
-    finnhub_key: str
-    alpaca_key: str
-    alpaca_secret: str
-    alpaca_feed: str          # "iex" (free) | "sip" (pago)
+    finnhub_key: str          # Finnhub: quote consolidado del ADR
     adr_symbol: str           # ticker del ADR, p.ej. "GGAL"
     adr_ratio: float          # acciones ordinarias por ADR (GGAL = 10)
 
@@ -73,10 +68,6 @@ class Config:
     port: int
     log_level: str
     cors_origins: str         # "*" o lista separada por comas (orígenes permitidos)
-
-    @property
-    def alpaca_enabled(self) -> bool:
-        return bool(self.alpaca_key and self.alpaca_secret)
 
     @property
     def finnhub_enabled(self) -> bool:
@@ -101,10 +92,7 @@ config = Config(
     bond_mep=_env("MEP_BOND_USD", "AL30D"),
     bond_settlement=_env("CCL_BOND_SETTLEMENT", "24hs"),
     finnhub_key=os.environ.get("FINNHUB_KEY", ""),
-    alpaca_key=os.environ.get("ALPACA_KEY", ""),
-    alpaca_secret=os.environ.get("ALPACA_SECRET", ""),
-    alpaca_feed=_env("ALPACA_FEED", "iex"),
-    adr_symbol=_env("ALPACA_ADR_SYMBOL", "GGAL"),
+    adr_symbol=_env("ADR_SYMBOL", _env("ALPACA_ADR_SYMBOL", "GGAL")),
     adr_ratio=float(_env("GGAL_ADR_RATIO", "10")),
     host=_env("HOST", "0.0.0.0"),
     port=int(_env("PORT", "8080")),

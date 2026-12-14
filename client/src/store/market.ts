@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { AssetSnapshot, DashboardSnapshot, StatusPayload } from "../types";
-import type { Bar } from "../lib/bars";
 
 const SELECTED_KEY = "selectedAsset";
 
@@ -19,14 +18,12 @@ interface MarketState {
   lastUpdate: number;
   widgetOpen: boolean;
   selected: string; // id del activo que se está mirando (página y widget)
-  bars: Record<string, Bar[]>; // símbolo del gráfico -> barras intradía
 
   applySnapshot: (s: DashboardSnapshot) => void;
   setStatus: (s: StatusPayload) => void;
   setWsConnected: (v: boolean) => void;
   setWidgetOpen: (v: boolean) => void;
   setSelected: (id: string) => void;
-  setBars: (symbol: string, bars: Bar[]) => void;
 }
 
 export const useMarket = create<MarketState>((set) => ({
@@ -36,7 +33,6 @@ export const useMarket = create<MarketState>((set) => ({
   lastUpdate: 0,
   widgetOpen: false,
   selected: savedSelection(),
-  bars: {},
 
   // Un server viejo (sin "assets") manda otro formato: se ignora.
   applySnapshot: (s) => {
@@ -53,7 +49,6 @@ export const useMarket = create<MarketState>((set) => ({
     }
     set({ selected: id });
   },
-  setBars: (symbol, bars) => set((st) => ({ bars: { ...st.bars, [symbol]: bars } })),
 }));
 
 /** Activo seleccionado (con fallback al primero si el guardado ya no existe). */

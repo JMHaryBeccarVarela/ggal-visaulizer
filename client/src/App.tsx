@@ -1,10 +1,8 @@
 import { useEffect } from "react";
 import { Header } from "./components/Header";
 import { Price } from "./components/Price";
-import { AdrChart } from "./components/AdrChart";
 import { selectAsset, useMarket } from "./store/market";
 import { connectWs } from "./lib/ws";
-import { fetchBars } from "./lib/bars";
 import { openWidget, closeWidget, pipSupported, isWidgetOpen } from "./lib/pip";
 import { signalText, spreadClass } from "./lib/rates";
 import {
@@ -469,15 +467,6 @@ export default function App() {
     (s) => (s.status?.feedEnabled ?? false) && s.status?.feedActive === false,
   );
   const asset = useMarket(selectAsset);
-  const chart = asset?.chart ?? null;
-
-  // Barras intradía del gráfico del activo elegido (refresco cada 30s; el server cachea).
-  useEffect(() => {
-    if (!chart) return;
-    fetchBars(chart);
-    const id = window.setInterval(() => fetchBars(chart), 30_000);
-    return () => window.clearInterval(id);
-  }, [chart]);
 
   return (
     <div className="min-h-screen">
@@ -518,7 +507,6 @@ export default function App() {
             ) : (
               <FuturesTable asset={asset} caucion={snapshot.caucion} feedEnabled={feedEnabled} />
             )}
-            {chart && <AdrChart asset={asset} />}
           </>
         )}
 

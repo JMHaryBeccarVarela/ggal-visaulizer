@@ -52,7 +52,6 @@ const WIDGET_CSS = `
   .warn { background: #ffeb9c; color: #9c5700; }
   .dot { display: inline-block; width: 9px; height: 9px; margin-left: 6px; border: 1px solid #000000; background: #ffffff; }
   .dot.on { background: #00b050; }
-  .spark { border: 1px solid #000000; }
   .empty { color: #595959; }
 `;
 

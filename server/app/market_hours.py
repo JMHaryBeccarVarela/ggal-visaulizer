@@ -6,7 +6,7 @@ Horarios de mercado.
   - EE.UU. (NYSE/NASDAQ): 09:30 a 16:00 hora del Este, con DST. Aplica al ADR.
 
 Los badges son informativos: Primary manda igual el último estado completo
-con el mercado cerrado, y Alpaca manda el último trade fuera de rueda.
+con el mercado cerrado, y Finnhub manda el último trade fuera de rueda.
 """
 from __future__ import annotations
 
