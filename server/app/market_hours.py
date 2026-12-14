@@ -10,8 +10,10 @@ con el mercado cerrado, y Finnhub manda el último trade fuera de rueda.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
+
+from .calendar_ar import is_business_day
 
 # ---- Mercado local (BYMA / Rofex) ----
 OPEN_MIN = 11 * 60          # 11:00
@@ -30,9 +32,14 @@ def _now_ar() -> tuple[int, int]:
     return now_ar.weekday(), now_ar.hour * 60 + now_ar.minute
 
 
+def today_ar() -> date:
+    """Fecha de hoy en Argentina."""
+    return (datetime.now(timezone.utc) + AR_OFFSET).date()
+
+
 def is_market_open() -> bool:
     weekday, minutes = _now_ar()
-    if weekday >= 5:
+    if weekday >= 5 or not is_business_day(today_ar()):
         return False
     return OPEN_MIN <= minutes <= CLOSE_MIN
 
@@ -49,6 +56,9 @@ def market_status() -> dict:
             "state": "weekend",
             "nextChange": {"state": "open", "minutesUntil": minutes_until},
         }
+
+    if not is_business_day(today_ar()):
+        return {"open": False, "state": "closed"}  # feriado
 
     if minutes < OPEN_MIN:
         return {

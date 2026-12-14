@@ -25,6 +25,7 @@ import zlib
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from .a3 import a3
 from .finnhub import finnhub
 from .config import config
 from .market_hours import market_status, session_open, us_market_status
@@ -121,7 +122,9 @@ async def _apply_feed_state() -> None:
         await asyncio.to_thread(primary.connect_ws)
         with contextlib.suppress(Exception):
             finnhub.start()
+        a3.set_live(True)
     else:
+        a3.set_live(False)
         with contextlib.suppress(Exception):
             finnhub.stop()
         await asyncio.to_thread(
@@ -150,6 +153,7 @@ async def lifespan(app: FastAPI):
         "Iniciando server en %s:%d · feed APAGADO (encendé desde la UI)",
         config.host, config.port,
     )
+    a3.start()  # serie oficial de caución A3 (el CAUC fija contra ella)
     tasks = [
         asyncio.create_task(_broadcaster()),
         asyncio.create_task(_connection_supervisor()),

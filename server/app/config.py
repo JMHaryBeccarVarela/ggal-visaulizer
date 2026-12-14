@@ -53,6 +53,7 @@ class Config:
     caucion_days: int         # plazo de la caución en pesos usada como libre de riesgo
     caucion_short_days: int   # caución corta: referencia de los futuros de tasa (CAUC)
     signal_threshold: float   # diferencia mínima de TNA (fracción) para el cartel
+    cauc_threshold: float     # CAUC: diferencia mínima contra el fixing proyectado (puntos de TNA)
     bond_ars: str             # bono en pesos para el CCL, p.ej. "AL30"
     bond_usd: str             # misma especie en dólar cable, p.ej. "AL30C"
     bond_mep: str             # misma especie en dólar MEP, p.ej. "AL30D"
@@ -87,6 +88,7 @@ config = Config(
     caucion_days=int(_env("CAUCION_DAYS", "7")),
     caucion_short_days=int(_env("CAUCION_SHORT_DAYS", "1")),
     signal_threshold=float(_env("GGAL_SIGNAL_THRESHOLD", "0.02")),
+    cauc_threshold=float(_env("CAUC_SIGNAL_POINTS", "0.5")),
     bond_ars=_env("CCL_BOND_ARS", "AL30"),
     bond_usd=_env("CCL_BOND_USD", "AL30C"),
     bond_mep=_env("MEP_BOND_USD", "AL30D"),

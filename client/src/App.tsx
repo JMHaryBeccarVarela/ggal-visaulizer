@@ -264,60 +264,91 @@ function SpotTable({ asset }: { asset: AssetSnapshot }) {
 }
 
 /** Futuros de tasa (CAUC): el precio ya es una tasa; se compara contra la caución. */
-function RateFuturesTable({ asset }: { asset: AssetSnapshot }) {
+function RateFuturesTable({ asset, caucion }: { asset: AssetSnapshot; caucion: CaucionBlock }) {
   const pts = (v: number | null | undefined) =>
     v == null ? "—" : `${v > 0 ? "+" : ""}${fmtPrice(v)}`;
+  const pesos = (v: number | null | undefined) =>
+    v == null ? "—" : `${v > 0 ? "+" : ""}${fmtInt(Math.round(v))}`;
+  const thr = caucion.caucThreshold ?? 0.5;
+  const edgeCls = (v: number | null | undefined) =>
+    v == null ? "" : v > thr ? "pos font-bold" : v < 0 ? "neg" : "";
   return (
     <div className="overflow-x-auto">
       <table className="xl">
         <thead>
           <tr>
-            <th className="title" colSpan={11}>
-              Futuros {asset.label} (Rofex) · tasa vs caución ({fmtPrice(asset.spot.ref)}%)
+            <th className="title" colSpan={17}>
+              Futuros {asset.label} (A3) · caución A3 1 día: en vivo {fmtPrice(caucion.a3Live)}% · última
+              oficial {fmtPrice(caucion.a3Last)}% ({fmtDate(caucion.a3LastDate?.replace(/-/g, ""))}) · fixing
+              proyectado A3 {fmtPrice(caucion.a3Projected)}%
             </th>
           </tr>
           <tr>
             <th rowSpan={2}>Futuro</th>
             <th rowSpan={2}>Vto.</th>
-            <th rowSpan={2}>Días</th>
-            <th colSpan={3}>Tasa (%)</th>
-            <th colSpan={3}>Diferencia vs caución (puntos)</th>
+            <th colSpan={2}>Fijado</th>
+            <th colSpan={3}>Tasa (TNA %)</th>
+            <th colSpan={3}>Caución implícita resto del mes</th>
+            <th rowSpan={2}>Valor justo</th>
+            <th colSpan={2}>Ventaja vs justo (pts)</th>
+            <th colSpan={2}>$ por contrato</th>
             <th rowSpan={2}>Volumen</th>
             <th rowSpan={2}>Int. abierto</th>
           </tr>
           <tr>
+            <th>Días</th>
+            <th>TNA</th>
             <th>Bid</th>
             <th>Último</th>
             <th>Ask</th>
             <th>Bid</th>
             <th>Último</th>
             <th>Ask</th>
+            <th>Vende</th>
+            <th>Compra</th>
+            <th>Vende</th>
+            <th>Compra</th>
           </tr>
         </thead>
         <tbody>
-          {asset.futures.map((f) => (
-            <tr key={f.symbol}>
-              <td className="lbl">{f.label}</td>
-              <td className="c">{fmtDate(f.maturityDate)}</td>
-              <td>{f.daysToMaturity ?? "—"}</td>
-              <td>
-                <Price value={f.bid} />
-              </td>
-              <td className="font-bold">
-                <Price value={f.last} />
-              </td>
-              <td>
-                <Price value={f.ask} />
-              </td>
-              <td className={signClass(f.bidDiff)}>{pts(f.bidDiff)}</td>
-              <td className={signClass(f.lastDiff)}>{pts(f.lastDiff)}</td>
-              <td className={signClass(f.askDiff)}>{pts(f.askDiff)}</td>
-              <td>{fmtInt(f.volume)}</td>
-              <td>{fmtInt(f.openInterest)}</td>
-            </tr>
-          ))}
+          {asset.futures.map((f) => {
+            const x = f.fix;
+            return (
+              <tr key={f.symbol}>
+                <td className="lbl">{f.label}</td>
+                <td className="c">{fmtDate(f.maturityDate)}</td>
+                <td className="c">{x ? `${x.fixedDays}/${x.D}` : "—"}</td>
+                <td>{fmtPrice(x?.accruedTna)}</td>
+                <td>
+                  <Price value={f.bid} />
+                </td>
+                <td className="font-bold">
+                  <Price value={f.last} />
+                </td>
+                <td>
+                  <Price value={f.ask} />
+                </td>
+                <td>{fmtPrice(x?.impliedBid)}</td>
+                <td>{fmtPrice(x?.impliedLast)}</td>
+                <td>{fmtPrice(x?.impliedAsk)}</td>
+                <td className="font-bold">{fmtPrice(x?.fair, 3)}</td>
+                <td className={edgeCls(x?.edgeSell)}>{pts(x?.edgeSell)}</td>
+                <td className={edgeCls(x?.edgeBuy)}>{pts(x?.edgeBuy)}</td>
+                <td className={edgeCls(x?.edgeSell)}>{pesos(x?.pesosSell)}</td>
+                <td className={edgeCls(x?.edgeBuy)}>{pesos(x?.pesosBuy)}</td>
+                <td>{fmtInt(f.volume)}</td>
+                <td>{fmtInt(f.openInterest)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
+      <p className="mt-1 text-xs text-gray-600">
+        Fixing = caución A3 a 1 día compuesta en el mes (TNA, base 365). Valor justo: días fijados con la
+        serie oficial y los que faltan a la caución A3 en vivo. Implícita: caución pareja que hace falta en
+        los días que faltan para llegar al precio. Vende = bid − justo; compra = justo − ask. 1 pt = $8.219
+        por contrato. Cartel desde {fmtPrice(thr)} pts.
+      </p>
     </div>
   );
 }
@@ -500,10 +531,12 @@ export default function App() {
                 día, así que las tasas contra el spot están desfasadas y no se muestra cartel.
               </div>
             )}
-            <ReferenceTable asset={asset} fx={snapshot.fx} caucion={snapshot.caucion} />
+            {asset.kind !== "rate" && (
+              <ReferenceTable asset={asset} fx={snapshot.fx} caucion={snapshot.caucion} />
+            )}
             <SpotTable asset={asset} />
             {asset.kind === "rate" ? (
-              <RateFuturesTable asset={asset} />
+              <RateFuturesTable asset={asset} caucion={snapshot.caucion} />
             ) : (
               <FuturesTable asset={asset} caucion={snapshot.caucion} feedEnabled={feedEnabled} />
             )}
@@ -511,7 +544,7 @@ export default function App() {
         )}
 
         <footer className="pb-6 text-[13px] text-text-dim">
-          Datos: Primary API (pyRofex · BYMA/Rofex) + Finnhub / Alpaca (referencias en USD).
+          Datos: Primary API (pyRofex · BYMA/Rofex) + Finnhub (ADR) + A3 Mercados (caución de referencia).
           Planilla informativa — no operativa.
         </footer>
       </main>

@@ -61,10 +61,8 @@ export interface FutureQuote extends LocalQuote {
   theoPrice: number | null;
   signal: "buy" | "sell" | null;
   signalEdge: number | null; // diferencia de TNA a favor (fracción)
-  /** Solo futuros de tasa (CAUC): diferencia en puntos contra la caución. */
-  bidDiff?: number | null;
-  lastDiff?: number | null;
-  askDiff?: number | null;
+  /** Solo CAUC: fixing del mes con la caución A3 (en puntos de TNA). */
+  fix?: CaucFix | null;
   /** Libro de puntas (hasta 5 niveles): [precio, cantidad]. */
   book?: { bids: [number, number][]; asks: [number, number][] };
 }
@@ -141,12 +139,37 @@ export interface FxBlock {
   a3500Ts: number | null;
 }
 
+/** Futuro de caución: fijado + proyección con la caución A3 (todo en TNA %). */
+export interface CaucFix {
+  D: number; // días del período (1er hábil del mes → 1er hábil del siguiente)
+  fixedDays: number; // días corridos ya fijados
+  restDays: number;
+  accruedTna: number | null; // TNA de lo ya fijado
+  projRate: number | null; // caución usada para lo que falta
+  fair: number | null; // fixing proyectado (valor justo)
+  impliedBid: number | null; // caución pareja que falta para que R = bid
+  impliedLast: number | null;
+  impliedAsk: number | null;
+  edgeSell: number | null; // bid − justo (puntos)
+  edgeBuy: number | null; // justo − ask (puntos)
+  pesosSell: number | null; // $ por contrato
+  pesosBuy: number | null;
+  sensitivity: number | null; // puntos de R por punto de caución
+  signal: "buy" | "sell" | null;
+}
+
 export interface CaucionBlock {
   days: number | null;
   tna: number | null; // fracción
   shortDays: number | null;
   shortTna: number | null;
   threshold: number; // umbral del cartel (fracción de TNA)
+  a3Live?: number | null; // caución A3 a 1 día en vivo (TNA %)
+  a3LiveTs?: number | null;
+  a3Last?: number | null; // último valor de referencia oficial
+  a3LastDate?: string | null;
+  a3Projected?: number | null; // fixing proyectado publicado por A3
+  caucThreshold?: number; // umbral del cartel CAUC (puntos)
 }
 
 export interface DashboardSnapshot {

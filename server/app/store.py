@@ -21,6 +21,9 @@ from .assets import ASSETS, Asset
 from .config import config
 from .market_hours import days_to_maturity
 from .rates import compute_rates, theoretical_growth
+from .a3 import a3
+from .caucion_fut import analyze as analyze_cauc
+from .market_hours import today_ar
 
 # Un "último operado" se toma como operación en vivo (y se le asocia el spot
 # del momento) solo si su timestamp es reciente; si no, es un dato viejo.
@@ -448,9 +451,15 @@ class MarketStore:
         dlr = aux.get("dlrSpot") or {}
         a3500, a3500_prev = dlr.get("last"), dlr.get("prevClose")
 
+        # Caución A3 (subyacente del CAUC): serie oficial + tasa en vivo.
+        a3_state = a3.state()
+        series = a3_state["series"]
+        last_day = max(series) if series else None
+
         assets = {
             a.id: self._compute_asset(
-                a, raw[a.id], trade_spot, caucion_tna, caucion_days, short_pct, ccl_bond
+                a, raw[a.id], trade_spot, caucion_tna, caucion_days, short_pct, ccl_bond,
+                a3_state,
             )
             for a in ASSETS
         }
@@ -483,6 +492,12 @@ class MarketStore:
                 "shortDays": caucion_short_days,
                 "shortTna": short_pct / 100.0 if short_pct is not None else None,
                 "threshold": config.signal_threshold,
+                "a3Live": a3_state["live"],
+                "a3LiveTs": a3_state["liveTs"],
+                "a3Last": series[last_day] if last_day else None,
+                "a3LastDate": last_day.isoformat() if last_day else None,
+                "a3Projected": a3_state["projected"],
+                "caucThreshold": config.cauc_threshold,
             },
             "ts": time.time() * 1000.0,
         }
@@ -496,6 +511,7 @@ class MarketStore:
         caucion_days: int | None,
         short_pct: float | None,
         ccl_bond: float | None,
+        a3_state: dict | None = None,
     ) -> dict:
         ci, t24, index, ext, futures = (
             raw["ci"], raw["t24"], raw["index"], raw["ext"], raw["futures"],
@@ -512,8 +528,14 @@ class MarketStore:
         elif a.kind == "ext":
             spot_summary, spot_label = ext, a.ext_label or "ref."
         else:  # "rate": la referencia es la caución corta (en TNA %)
-            spot_summary, spot_label = None, "caución"
-        spot_ref = short_pct if a.kind == "rate" else _ref_price(spot_summary)
+            spot_summary, spot_label = None, "caución A3"
+        if a.kind == "rate":
+            # Caución A3 a 1 día (el subyacente del CAUC): en vivo o la última oficial.
+            st = a3_state or {}
+            ser = st.get("series") or {}
+            spot_ref = st.get("live") if st.get("live") is not None else (ser[max(ser)] if ser else None)
+        else:
+            spot_ref = _ref_price(spot_summary)
         # Sin último/valor en vivo el spot es el cierre anterior: las tasas quedan
         # desfasadas, así que no se muestra cartel.
         spot_stale = (
@@ -530,14 +552,19 @@ class MarketStore:
             fut["tradeTs"] = rec["ts"] if rec else None
 
             if a.kind == "rate":
-                # El precio del futuro ya es una tasa: se compara en puntos contra la caución.
+                # El precio ya es una tasa: se compara contra el fixing proyectado
+                # con la caución A3 (días fijados + caución en vivo para lo que falta).
                 fut["rates"] = compute_rates(None, None, days).as_dict()
                 fut["tnaLast"] = fut["tnaBid"] = fut["tnaAsk"] = None
                 fut["tnaTheo"] = fut["theoPrice"] = None
-                fut["signal"] = fut["signalEdge"] = None
-                for side in ("bid", "last", "ask"):
-                    p = fut.get(side)
-                    fut[f"{side}Diff"] = (p - spot_ref) if (p is not None and spot_ref is not None) else None
+                st = a3_state or {}
+                fix = analyze_cauc(
+                    fut, st.get("series") or {}, st.get("live"), today_ar(), config.cauc_threshold,
+                )
+                fut["fix"] = fix
+                fut["signal"] = fix["signal"] if fix else None
+                edge = (fix["edgeSell"] if fut["signal"] == "sell" else fix["edgeBuy"]) if fix else None
+                fut["signalEdge"] = edge
                 continue
 
             # TNA/TEA del último operado, contra el spot del instante de la

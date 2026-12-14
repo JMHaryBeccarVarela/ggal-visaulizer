@@ -206,7 +206,7 @@ export function Widget() {
               {asset?.kind === "adr" || asset?.kind === "equity"
                 ? asset.spot.used
                 : isRate
-                  ? "cauc."
+                  ? "cauc. A3"
                   : asset?.spot.stale
                     ? "cierre ant."
                     : asset?.basketDate
@@ -277,7 +277,9 @@ export function Widget() {
               <tr>
                 <td colSpan={4} className={`sig ${nearest.signal === "sell" ? "bad" : "good"}`}>
                   {sig}
-                  {nearest.signalEdge != null ? ` (${fmtSignedPct(nearest.signalEdge)})` : ""}
+                  {nearest.signalEdge != null
+                    ? ` (${isRate ? `${pts(nearest.signalEdge)} pts` : fmtSignedPct(nearest.signalEdge)})`
+                    : ""}
                 </td>
               </tr>
             )}
@@ -291,11 +293,30 @@ export function Widget() {
                 </tr>
                 <tr>
                   <td className="l">
-                    Dif. <span className="leg">vs cauc. (pts)</span>
+                    Implíc. <span className="leg">resto mes</span>
                   </td>
-                  <td className={chgClass(nearest.bidDiff)}>{pts(nearest.bidDiff)}</td>
-                  <td className={chgClass(nearest.lastDiff)}>{pts(nearest.lastDiff)}</td>
-                  <td className={chgClass(nearest.askDiff)}>{pts(nearest.askDiff)}</td>
+                  <td>{fmtPrice(nearest.fix?.impliedBid)}</td>
+                  <td>{fmtPrice(nearest.fix?.impliedLast)}</td>
+                  <td>{fmtPrice(nearest.fix?.impliedAsk)}</td>
+                </tr>
+                <tr>
+                  <td className="l">
+                    Justo{" "}
+                    <span className="leg">
+                      {nearest.fix ? `fij. ${nearest.fix.fixedDays}/${nearest.fix.D}d` : ""}
+                    </span>
+                  </td>
+                  <td className="b" colSpan={3}>
+                    {fmtPrice(nearest.fix?.fair, 3)}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="l">
+                    Ventaja <span className="leg">pts · vende / compra</span>
+                  </td>
+                  <td className={chgClass(nearest.fix?.edgeSell)}>{pts(nearest.fix?.edgeSell)}</td>
+                  <td></td>
+                  <td className={chgClass(nearest.fix?.edgeBuy)}>{pts(nearest.fix?.edgeBuy)}</td>
                 </tr>
               </>
             ) : (
