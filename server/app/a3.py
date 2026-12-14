@@ -12,6 +12,10 @@ oficial (api.matbarofex.com.ar, I.CAUCION / CAUC) da lo mismo con usuario gratis
 
 Corre en un thread propio, con pocas consultas: la serie cada 30 minutos y la
 tasa en vivo una vez por minuto (solo con el feed activo).
+
+Futuros CAUC: Veta no lista todos los vencimientos en Primary (falta DIC26 y
+ENE27), así que se toman del visor público de A3 (visordeprecios.a3mercados.
+com.ar, usuario invitado), por websocket y solo con el feed activo.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ import time
 from datetime import date
 
 import requests
+import websocket
 
 log = logging.getLogger("a3")
 
@@ -29,6 +34,30 @@ _BASE = "https://a3mercados.com.ar/api/market-data"
 _HEADERS = {"User-Agent": "Mozilla/5.0 (dashboard futuros)"}
 _SERIES_EVERY = 30 * 60
 _LIVE_EVERY = 60
+_VISOR = "https://visordeprecios.a3mercados.com.ar"
+_VISOR_WS = "wss://visordeprecios.a3mercados.com.ar/ws?session_id=&conn_id="
+
+
+def _f(x: str) -> float | None:
+    try:
+        return float(x) if x not in ("", None) else None
+    except ValueError:
+        return None
+
+
+def _parse_md(tick: str) -> dict | None:
+    """'M:id|seq|bidSz|bid|ask|askSz|last|lastTime|vol|monto|?|open|high|low|OI|settle|fecha|cierre|fecha|...'"""
+    f = tick[2:].split("|")
+    if len(f) < 15:
+        return None
+    return {
+        "id": f[0],
+        "bidSize": _f(f[2]), "bid": _f(f[3]), "ask": _f(f[4]), "askSize": _f(f[5]),
+        "last": _f(f[6]), "volume": _f(f[8]),
+        "open": _f(f[11]), "high": _f(f[12]), "low": _f(f[13]), "openInterest": _f(f[14]),
+        "settlement": _f(f[15]) if len(f) > 15 else None,
+        "prevClose": _f(f[17]) if len(f) > 17 else None,
+    }
 
 
 class A3Client:
@@ -41,6 +70,11 @@ class A3Client:
         self._live_ts = 0.0
         self._live_on = False
         self._thread: threading.Thread | None = None
+        # Futuros CAUC del visor: id -> {symbol, maturityDate}, y id -> cotización
+        self._cauc_ref: dict[str, dict] = {}
+        self._cauc_md: dict[str, dict] = {}
+        self._cauc_ts: dict[str, float] = {}
+        self._ws_thread: threading.Thread | None = None
 
     # ---------- lectura ----------
     def state(self) -> dict:
@@ -52,6 +86,18 @@ class A3Client:
                 "liveTs": self._live_ts * 1000 if self._live_ts else None,
             }
 
+    def cauc_futures(self) -> list[dict]:
+        """Cotizaciones de los futuros CAUC del visor (forma de Store._summary)."""
+        with self._lock:
+            out = []
+            for i, ref in self._cauc_ref.items():
+                q = self._cauc_md.get(i)
+                if not q:
+                    continue
+                out.append({**ref, **{k: v for k, v in q.items() if k != "id"},
+                            "ts": self._cauc_ts.get(i, 0) * 1000})
+            return out
+
     # ---------- control ----------
     def start(self) -> None:
         """Arranca el thread (una sola vez). La serie se baja siempre."""
@@ -59,6 +105,8 @@ class A3Client:
             return
         self._thread = threading.Thread(target=self._loop, name="a3", daemon=True)
         self._thread.start()
+        self._ws_thread = threading.Thread(target=self._visor_loop, name="a3-visor", daemon=True)
+        self._ws_thread.start()
 
     def set_live(self, on: bool) -> None:
         self._live_on = on
@@ -102,6 +150,66 @@ class A3Client:
                                 self._live = float(item["value"])
                                 self._live_ts = time.time()
                     return
+
+    def _fetch_cauc_ref(self) -> None:
+        r = requests.get(f"{_VISOR}/api/v2/ref-data", headers=_HEADERS, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        items = data if isinstance(data, list) else (
+            data.get("securities") or data.get("instruments") or data.get("data") or []
+        )
+        ref = {}
+        for it in items:
+            sym = it.get("symbol") or ""
+            if sym.startswith("CAUC/") and it.get("id"):
+                ref[it["id"]] = {"symbol": sym, "maturityDate": it.get("maturityDate")}
+        with self._lock:
+            self._cauc_ref = ref
+        log.info("Visor A3: futuros CAUC %s", sorted(v["symbol"] for v in ref.values()))
+
+    def _visor_loop(self) -> None:
+        """Websocket del visor público de A3, solo con el feed activo."""
+        while True:
+            if not self._live_on:
+                time.sleep(5)
+                continue
+            try:
+                if not self._cauc_ref:
+                    self._fetch_cauc_ref()
+                ids = list(self._cauc_ref)
+                if not ids:
+                    time.sleep(600)
+                    continue
+                s = requests.Session()
+                s.headers.update(_HEADERS)
+                s.get(f"{_VISOR}/api/v2/profile", timeout=15)
+                cookie = "; ".join(f"{k}={v}" for k, v in s.cookies.items())
+                ws = websocket.create_connection(
+                    _VISOR_WS, header=[f"User-Agent: {_HEADERS['User-Agent']}", f"Origin: {_VISOR}"],
+                    cookie=cookie, timeout=30,
+                )
+                ws.send(json.dumps({"_req": "S", "topicType": "md",
+                                    "topics": [f"md.{i}" for i in ids], "replace": False}))
+                log.info("Visor A3 conectado (%d CAUC)", len(ids))
+                while self._live_on:
+                    try:
+                        msg = ws.recv()
+                    except websocket.WebSocketTimeoutException:
+                        ws.send("ping")
+                        continue
+                    if not msg or msg[0] != "[":
+                        continue
+                    for tick in json.loads(msg):
+                        if isinstance(tick, str) and tick.startswith("M:"):
+                            q = _parse_md(tick)
+                            if q and q["id"] in self._cauc_ref:
+                                with self._lock:
+                                    self._cauc_md[q["id"]] = q
+                                    self._cauc_ts[q["id"]] = time.time()
+                ws.close()
+            except Exception as e:  # noqa: BLE001
+                log.warning("Visor A3: %s", e)
+                time.sleep(30)
 
     def _loop(self) -> None:
         last_live = 0.0

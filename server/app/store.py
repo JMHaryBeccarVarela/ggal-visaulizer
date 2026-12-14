@@ -95,6 +95,35 @@ def _pick_caucion(cauciones: dict[int, dict | None], target: int) -> tuple[int |
     return days, _ref_price(priced[days])
 
 
+def _merge_cauc(primary: list[dict], visor: list[dict]) -> list[dict]:
+    """Une los CAUC de Primary con los del visor de A3, ordenados por vencimiento."""
+    by_sym = {f["symbol"]: f for f in primary}
+    for v in visor:
+        sym = v["symbol"]
+        p = by_sym.get(sym)
+        if p and any(p.get(k) is not None for k in ("bid", "ask", "last")):
+            continue
+        mat = v.get("maturityDate")
+        bid, ask = v.get("bid"), v.get("ask")
+        f = {
+            "symbol": sym, "role": "future", "label": sym.split("/", 1)[-1],
+            "maturityDate": mat, "daysToMaturity": days_to_maturity(mat) if mat else None,
+            "bid": bid, "bidSize": v.get("bidSize"), "ask": ask, "askSize": v.get("askSize"),
+            "mid": (bid + ask) / 2 if (bid is not None and ask is not None) else None,
+            "last": v.get("last"), "open": v.get("open"), "high": v.get("high"), "low": v.get("low"),
+            "prevClose": v.get("prevClose"), "settlement": v.get("settlement"),
+            "volume": v.get("volume"), "openInterest": v.get("openInterest"), "ts": v.get("ts", 0),
+            "source": "A3",
+        }
+        ref = _ref_price(f)
+        pc = f["prevClose"]
+        f["ref"] = ref
+        f["changeAbs"] = ref - pc if (ref is not None and pc is not None) else None
+        f["changePct"] = (ref - pc) / pc if (ref is not None and pc) else None
+        by_sym[sym] = f
+    return sorted(by_sym.values(), key=lambda f: f.get("maturityDate") or "")
+
+
 class MarketStore:
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -450,6 +479,12 @@ class MarketStore:
         # Dólar mayorista A3500 (DLR/SPOT de Rofex).
         dlr = aux.get("dlrSpot") or {}
         a3500, a3500_prev = dlr.get("last"), dlr.get("prevClose")
+
+        # Futuros CAUC: Veta no lista todos los vencimientos; los que faltan
+        # (o están sin puntas) salen del visor público de A3.
+        for a in ASSETS:
+            if a.kind == "rate":
+                raw[a.id]["futures"] = _merge_cauc(raw[a.id]["futures"], a3.cauc_futures())
 
         # Caución A3 (subyacente del CAUC): serie oficial + tasa en vivo.
         a3_state = a3.state()
